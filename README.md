@@ -1,5 +1,13 @@
 # ZhongHong HTTP · 中弘空调
 
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=deepjia&amp;repository=ha-zhonghong-http&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS / Marketplace" /></a>
+  &nbsp;
+  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=zhonghong_http"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add Integration" /></a>
+</p>
+
+安装时先点左侧按钮打开 Marketplace。安装并重启 Home Assistant 后，点右侧按钮添加集成。
+
 Home Assistant 自定义集成，面向提供网页空调管理功能的中弘 B17 有线网关。通过本地 HTTP CGI 读取和控制室内机，支持直接返回 JSON 的 HTTP/0.9 风格响应。无需 Node-RED、MQTT、curl 或中弘 TCP/UDP 二进制协议。
 
 支持 Home Assistant Core 2026.12.0 及以上版本。开发时在 Core 2026.12.2 上验证了 B17 米家有线版的分页读取、实体加载和卸载。首版控制路径已用模拟网关测试，真实设备写入尚待验证。不同固件的模式、风速与索引可能不同。请先用一台室内机核对墙控和网页。
