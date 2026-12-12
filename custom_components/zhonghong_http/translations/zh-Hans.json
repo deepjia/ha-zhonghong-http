@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "中弘 HTTP 网关",
+        "description": "填写网关网页的登录信息。HTTP 在局域网中明文传输凭据。重新配置时请重新输入密码。",
+        "data": {
+          "host": "网关 IPv4 地址",
+          "port": "HTTP 端口",
+          "username": "用户名",
+          "password": "密码（可留空）"
+        }
+      },
+      "reconfigure": {
+        "title": "中弘 HTTP 网关",
+        "description": "填写网关网页的登录信息。HTTP 在局域网中明文传输凭据。重新配置时请重新输入密码。",
+        "data": {
+          "host": "网关 IPv4 地址",
+          "port": "HTTP 端口",
+          "username": "用户名",
+          "password": "密码（可留空）"
+        }
+      },
+      "reauth_confirm": {
+        "title": "中弘 HTTP 网关",
+        "description": "填写网关网页的登录信息。HTTP 在局域网中明文传输凭据。重新配置时请重新输入密码。",
+        "data": {
+          "host": "网关 IPv4 地址",
+          "port": "HTTP 端口",
+          "username": "用户名",
+          "password": "密码（可留空）"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法读取室内机，请检查地址、网关状态和 CGI 兼容性。",
+      "invalid_auth": "网关拒绝登录，请检查用户名和密码。",
+      "invalid_host": "请输入局域网 IPv4 地址。"
+    },
+    "abort": {
+      "already_configured": "此网关已配置。",
+      "reauth_successful": "认证已更新。",
+      "reconfigure_successful": "配置已更新。"
+    }
+  }
+}

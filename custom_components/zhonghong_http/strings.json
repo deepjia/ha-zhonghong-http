@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ZhongHong HTTP gateway",
+        "description": "Use the gateway web login. HTTP sends credentials unencrypted on your LAN. Re-enter the password when reconfiguring.",
+        "data": {
+          "host": "Gateway IPv4 address",
+          "port": "HTTP port",
+          "username": "Username",
+          "password": "Password (optional)"
+        }
+      },
+      "reconfigure": {
+        "title": "ZhongHong HTTP gateway",
+        "description": "Use the gateway web login. HTTP sends credentials unencrypted on your LAN. Re-enter the password when reconfiguring.",
+        "data": {
+          "host": "Gateway IPv4 address",
+          "port": "HTTP port",
+          "username": "Username",
+          "password": "Password (optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "ZhongHong HTTP gateway",
+        "description": "Use the gateway web login. HTTP sends credentials unencrypted on your LAN. Re-enter the password when reconfiguring.",
+        "data": {
+          "host": "Gateway IPv4 address",
+          "port": "HTTP port",
+          "username": "Username",
+          "password": "Password (optional)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to read units. Check the gateway and CGI compatibility.",
+      "invalid_auth": "Check the web credentials.",
+      "invalid_host": "Enter a private IPv4 address."
+    },
+    "abort": {
+      "already_configured": "Gateway already configured.",
+      "reauth_successful": "Authentication updated.",
+      "reconfigure_successful": "Settings updated."
+    }
+  }
+}

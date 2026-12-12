@@ -1,0 +1,198 @@
+"""Local ZhongHong CGI client. No shell, redirects, proxies or external services."""
+
+import asyncio
+import json
+import math
+from base64 import b64encode
+from dataclasses import dataclass
+from ipaddress import IPv4Address
+from urllib.parse import urlencode
+
+
+class GatewayError(Exception):
+    """Transport, protocol or command confirmation failure."""
+
+
+class AuthError(GatewayError):
+    """Web credentials rejected."""
+
+
+def validate_host(host):
+    ip = IPv4Address(host)
+    if (
+        not ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_unspecified
+    ):
+        raise ValueError("Expected a LAN address")
+    return str(ip)
+
+
+@dataclass(frozen=True)
+class Unit:
+    key: str
+    name: str
+    idx: int
+    on: int
+    mode: int
+    tempSet: int
+    fan: int
+    room: float
+    alarm: int
+
+    @classmethod
+    def parse(cls, row):
+        oa, ia, idx, on, mode, target, fan = (
+            int(row[k]) for k in ("oa", "ia", "idx", "on", "mode", "tempSet", "fan")
+        )
+        room = float(row["tempIn"])
+        if (
+            min(oa, ia, idx, fan, mode) < 0
+            or on not in (0, 1)
+            or not math.isfinite(room)
+        ):
+            raise ValueError()
+        return cls(
+            f"{oa}_{ia}",
+            str(row.get("nm") or f"AC {oa}-{ia}"),
+            idx,
+            on,
+            mode,
+            target,
+            fan,
+            room,
+            int(row.get("alarm", 0)),
+        )
+
+
+def decode(raw):
+    if raw.startswith(b"HTTP/"):
+        status = raw.split(b"\r\n", 1)[0].split()[1:2]
+        if status in ([b"401"], [b"403"]):
+            raise AuthError("Web authentication failed")
+        if status != [b"200"]:
+            raise GatewayError("Unexpected HTTP status")
+        raw = raw.partition(b"\r\n\r\n")[2]
+    try:
+        obj = json.loads(raw)
+    except (ValueError, UnicodeError) as exc:
+        raise GatewayError("Invalid CGI response") from exc
+    if not isinstance(obj, dict) or str(obj.get("err")) != "0":
+        raise GatewayError("Gateway rejected request")
+    return obj
+
+
+class Gateway:
+    def __init__(self, host, username, password, port=80):
+        self.host = validate_host(host)
+        self.port = int(port)
+        self._auth = b64encode(f"{username}:{password}".encode()).decode()
+        self.lock = asyncio.Lock()
+
+    async def _request(self, **params):
+        path = "/cgi-bin/api.html?" + urlencode(params)
+        request = (
+            f"GET {path} HTTP/1.1\r\nHost: {self.host}:{self.port}\r\n"
+            f"Authorization: Basic {self._auth}\r\nAccept: */*\r\nConnection: close\r\n\r\n"
+        )
+        try:
+            async with asyncio.timeout(4):
+                reader, writer = await asyncio.open_connection(self.host, self.port)
+                try:
+                    writer.write(request.encode("ascii"))
+                    await writer.drain()
+                    raw = bytearray()
+                    while chunk := await reader.read(8192):
+                        raw.extend(chunk)
+                        if len(raw) > 262144:
+                            raise GatewayError("Oversized response")
+                        if raw.rstrip().endswith(b"}"):
+                            try:
+                                return decode(bytes(raw))
+                            except GatewayError:
+                                if not raw.startswith(
+                                    b"HTTP/"
+                                ) and not raw.lstrip().startswith(b"{"):
+                                    raise
+                    return decode(bytes(raw))
+                finally:
+                    writer.close()
+        except OSError as exc:
+            raise GatewayError("Gateway unreachable or timed out") from exc
+
+    async def _snapshot(self):
+        units = {}
+        indices = set()
+        for page in range(32):
+            rows = (await self._request(f=17, p=page)).get("unit")
+            if not isinstance(rows, list):
+                raise GatewayError("Missing unit list")
+            if not rows:
+                if not units:
+                    raise GatewayError("No indoor units")
+                return units
+            for row in rows:
+                try:
+                    u = Unit.parse(row)
+                except (ValueError, OverflowError, KeyError, TypeError) as exc:
+                    raise GatewayError("Invalid unit data") from exc
+                if u.key in units or u.idx in indices:
+                    raise GatewayError("Duplicate unit address or index")
+                units[u.key] = u
+                indices.add(u.idx)
+        raise GatewayError("Missing end of unit list")
+
+    async def read(self):
+        async with self.lock:
+            return await self._snapshot()
+
+    async def apply(self, key, patch, deadline):
+        async with self.lock:
+            state = await self._snapshot()
+            if key not in state:
+                raise GatewayError("Unit not found")
+
+            def matches():
+                return key in state and all(
+                    getattr(state[key], k) == v for k, v in patch.items()
+                )
+
+            if matches():
+                return state
+            u = state[key]
+            fields = {k: getattr(u, k) for k in ("on", "mode", "tempSet", "fan")}
+            if not patch.keys() <= fields.keys() or not all(
+                type(v) is int for v in patch.values()
+            ):
+                raise GatewayError("Invalid command")
+            fields.update(patch)
+            if (
+                fields["on"] not in (0, 1)
+                or not 16 <= fields["tempSet"] <= 32
+                or fields["mode"] not in (0, 1, 2, 3, 4, 5, 6, 8, 9, 10)
+                or fields["fan"] not in (0, 1, 2, 4, 6)
+            ):
+                raise GatewayError("Unsupported unit settings")
+            if asyncio.get_running_loop().time() > deadline:
+                raise GatewayError("Command expired")
+            try:
+                await self._request(f=18, idx=u.idx, **fields)
+            except AuthError:
+                raise
+            except GatewayError:
+                # A timeout can happen after the device accepted the write.
+                # Verify before reporting failure. Never replay a write.
+                pass
+            for delay in (0.7, 1.0, 1.5):
+                await asyncio.sleep(delay)
+                try:
+                    state = await self._snapshot()
+                except AuthError:
+                    raise
+                except GatewayError:
+                    continue
+                if matches():
+                    return state
+            raise GatewayError("Command not confirmed by gateway")
