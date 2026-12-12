@@ -65,7 +65,7 @@ class IndoorUnit(CoordinatorEntity, ClimateEntity):
             identifiers={(DOMAIN, self._attr_unique_id)},
             name=unit.name,
             manufacturer="ZhongHong",
-            model="B17 HTTP",
+            model="VRF Indoor Unit",
         )
 
     @property
