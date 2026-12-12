@@ -5,12 +5,17 @@ import json
 import math
 from base64 import b64encode
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from urllib.parse import urlencode
 
 
 class GatewayError(Exception):
     """Transport, protocol or command confirmation failure."""
+
+
+class ExpiredCommand(GatewayError):
+    """The write was discarded before transmission."""
 
 
 class AuthError(GatewayError):
@@ -85,11 +90,41 @@ def decode(raw):
 
 
 class Gateway:
-    def __init__(self, host, username, password, port=80):
+    def __init__(
+        self, host, username, password, port=80, *, gap_ms=200, discovery_minutes=30
+    ):
         self.host = validate_host(host)
         self.port = int(port)
         self._auth = b64encode(f"{username}:{password}".encode()).decode()
         self.lock = asyncio.Lock()
+        self.gap = gap_ms / 1000
+        self.discovery_period = discovery_minutes * 60
+        self.pages = None
+        self._discovery_at = 0
+        self._ready = 0
+        self.latency_ms = None
+        self.last_success = None
+        self.failures = 0
+        self.requests = 0
+
+    async def _paced(self, *, deadline=None, **params):
+        """Space all requests, including page reads and failed exchanges."""
+        clock = asyncio.get_running_loop().time
+        if (delay := self._ready - clock()) > 0:
+            await asyncio.sleep(delay)
+        start = clock()
+        if deadline is not None and start >= deadline:
+            raise ExpiredCommand("Command expired")
+        self.requests += 1
+        try:
+            result = await self._request(**params)
+        except GatewayError:
+            self.failures += 1
+            raise
+        finally:
+            self._ready = clock() + self.gap
+        self.latency_ms = round((clock() - start) * 1000, 1)
+        return result
 
     async def _request(self, **params):
         path = "/cgi-bin/api.html?" + urlencode(params)
@@ -125,14 +160,19 @@ class Gateway:
     async def _snapshot(self):
         units = {}
         indices = set()
-        for page in range(32):
-            rows = (await self._request(f=17, p=page)).get("unit")
+        now = asyncio.get_running_loop().time()
+        discover = self.pages is None or now >= self._discovery_at
+        limit = 32 if discover else self.pages
+        for page in range(limit):
+            rows = (await self._paced(f=17, p=page)).get("unit")
             if not isinstance(rows, list):
                 raise GatewayError("Missing unit list")
             if not rows:
                 if not units:
                     raise GatewayError("No indoor units")
-                return units
+                self.pages = page
+                self._discovery_at = now + self.discovery_period
+                break
             for row in rows:
                 try:
                     u = Unit.parse(row)
@@ -142,7 +182,11 @@ class Gateway:
                     raise GatewayError("Duplicate unit address or index")
                 units[u.key] = u
                 indices.add(u.idx)
-        raise GatewayError("Missing end of unit list")
+        else:
+            if discover:
+                raise GatewayError("Missing end of unit list")
+        self.last_success = datetime.now(UTC)
+        return units
 
     async def read(self):
         async with self.lock:
@@ -176,10 +220,10 @@ class Gateway:
             ):
                 raise GatewayError("Unsupported unit settings")
             if asyncio.get_running_loop().time() > deadline:
-                raise GatewayError("Command expired")
+                raise ExpiredCommand("Command expired")
             try:
-                await self._request(f=18, idx=u.idx, **fields)
-            except AuthError:
+                await self._paced(f=18, idx=u.idx, deadline=deadline, **fields)
+            except (AuthError, ExpiredCommand):
                 raise
             except GatewayError:
                 # A timeout can happen after the device accepted the write.

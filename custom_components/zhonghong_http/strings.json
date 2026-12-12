@@ -42,5 +42,31 @@
       "reauth_successful": "Authentication updated.",
       "reconfigure_successful": "Settings updated."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Gateway communication",
+        "data": {
+          "gap_ms": "Minimum request gap (ms)",
+          "active_seconds": "Active poll interval (s)",
+          "idle_seconds": "Idle poll interval (s)",
+          "discovery_minutes": "Full discovery interval (min)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "latency_ms": {
+        "name": "Last request duration"
+      },
+      "failures": {
+        "name": "Failed requests"
+      },
+      "last_success": {
+        "name": "Last successful snapshot"
+      }
+    }
   }
 }

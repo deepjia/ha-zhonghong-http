@@ -3,14 +3,21 @@
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from . import DOMAIN
 from .gateway import AuthError, Gateway, GatewayError, validate_host
+from .settings import LIMITS
 
 
 class ZhongHongFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return PollOptions()
 
     async def async_step_user(self, user_input=None):
         return await self._form("user", user_input)
@@ -82,3 +89,18 @@ class ZhongHongFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id=step, data_schema=schema, errors=errors)
+
+
+class PollOptions(config_entries.OptionsFlowWithReload):
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    k, default=self.config_entry.options.get(k, default)
+                ): vol.All(vol.Coerce(int), vol.Range(min=low, max=high))
+                for k, (default, low, high) in LIMITS.items()
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

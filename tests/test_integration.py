@@ -82,6 +82,14 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             units = sorted(h.states.async_entity_ids("climate"))
             self.assertEqual(len(units), 2)
             self.assertEqual(self.writes, [])
+            self.assertEqual(len(h.states.async_all("sensor")), 3)
+            c = entry.runtime_data
+            self.assertEqual(c.update_interval.total_seconds(), 15)
+            c.gateway.gap = 0
+            self.assertEqual(c.gateway.pages, 2)
+            self.assertEqual(c.gateway.requests, 3)
+            await c.async_refresh()
+            self.assertEqual(c.gateway.requests, 5)
 
             async def call(index, service, **kw):
                 await h.services.async_call(
@@ -100,6 +108,38 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(h.states.get(units[0]).state, "cool")
             self.assertEqual(h.states.get(units[0]).attributes["temperature"], 23)
             self.assertEqual(h.states.get(units[1]).state, "heat")
+            self.assertEqual(c.update_interval.total_seconds(), 5)
+            self.rows.append(dict(self.rows[0], ia=3, idx=2))
+            c.gateway._discovery_at = 0
+            await c.async_refresh()
+            await h.async_block_till_done()
+            self.assertEqual(len(h.states.async_all("climate")), 3)
+            with patch.object(
+                c.gateway, "_request", side_effect=GatewayError("simulated")
+            ):
+                for step in [5, 10, 20, 40, 60, 60]:
+                    await c.async_refresh()
+                    self.assertEqual(c.update_interval.total_seconds(), step)
+            self.assertEqual(c.gateway.failures, 6)
+            await c.async_refresh()
+            self.assertTrue(c.last_update_success)
+            self.assertEqual(c.consecutive_failures, 0)
+            self.assertEqual(c.update_interval.total_seconds(), 5)
+            options = h.config_entries.options
+            form = await options.async_init(entry.entry_id)
+            result = await options.async_configure(
+                form["flow_id"],
+                {
+                    "gap_ms": 250,
+                    "idle_seconds": 20,
+                    "active_seconds": 8,
+                    "discovery_minutes": 60,
+                },
+            )
+            self.assertEqual(result["type"], "create_entry")
+            await h.async_block_till_done()
+            self.assertEqual(entry.runtime_data.gateway.gap, 0.25)
+            self.assertEqual(entry.runtime_data.update_interval.total_seconds(), 8)
             self.assertTrue(await h.config_entries.async_unload(entry.entry_id))
             await h.async_block_till_done()
 
@@ -121,3 +161,16 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.rows[1]["idx"] = 0
         with self.assertRaises(GatewayError):
             await gw.read()
+
+    async def test_request_gap(self):
+        gw = Gateway("192.168.22.22", "admin", "", gap_ms=100)
+        times = []
+
+        async def req(**p):
+            times.append(asyncio.get_running_loop().time())
+            return await self.request(**p)
+
+        gw._request = req
+        await gw.read()
+        self.assertEqual(len(times), 3)
+        self.assertTrue(all(b - a >= 0.099 for a, b in zip(times, times[1:])))

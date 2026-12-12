@@ -24,9 +24,21 @@ FAN_NAMES = {v: k for k, v in FANS.items()}
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
-    async_add_entities(
-        IndoorUnit(coordinator, entry, u) for u in coordinator.data.values()
-    )
+    known = set()
+
+    def discover():
+        new = coordinator.data.keys() - known
+        if new:
+            known.update(new)
+            async_add_entities(
+                [
+                    IndoorUnit(coordinator, entry, coordinator.data[key])
+                    for key in sorted(new)
+                ]
+            )
+
+    discover()
+    entry.async_on_unload(coordinator.async_add_listener(discover))
 
 
 class IndoorUnit(CoordinatorEntity, ClimateEntity):

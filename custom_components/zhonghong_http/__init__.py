@@ -9,9 +9,10 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .gateway import AuthError, Gateway, GatewayError
+from .settings import LIMITS
 
 DOMAIN = "zhonghong_http"
-PLATFORMS = [Platform.CLIMATE]
+PLATFORMS = [Platform.CLIMATE, Platform.SENSOR]
 
 
 class Coordinator(DataUpdateCoordinator):
@@ -22,21 +23,48 @@ class Coordinator(DataUpdateCoordinator):
             config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(seconds=5),
-            always_update=False,
+            always_update=True,
         )
-        self.gateway = Gateway(**entry.data)
+        self.options = {k: entry.options.get(k, v[0]) for k, v in LIMITS.items()}
+        self.gateway = Gateway(
+            **entry.data,
+            gap_ms=self.options["gap_ms"],
+            discovery_minutes=self.options["discovery_minutes"],
+        )
+        self.consecutive_failures = 0
+        self._commands = 0
+        self._idle = asyncio.Event()
+        self._idle.set()
         self.pending = {}
 
+    def _accept(self, state):
+        self.consecutive_failures = 0
+        active = any(u.on for u in state.values())
+        self.update_interval = timedelta(
+            seconds=self.options["active_seconds" if active else "idle_seconds"]
+        )
+        return state
+
     async def _async_update_data(self):
+        # Don't start a background snapshot ahead of waiting commands.
+        while self._commands:
+            await self._idle.wait()
         try:
-            return await self.gateway.read()
+            return self._accept(await self.gateway.read())
         except AuthError as exc:
             raise ConfigEntryAuthFailed(str(exc)) from exc
         except GatewayError as exc:
-            raise UpdateFailed(str(exc)) from exc
+            self.consecutive_failures += 1
+            delay = min(60, 5 * 2 ** min(4, self.consecutive_failures - 1))
+            self.update_interval = timedelta(seconds=delay)
+            if not self.last_update_success:
+                self.async_update_listeners()
+            raise UpdateFailed(str(exc), retry_after=delay) from exc
 
     async def command(self, key, patch):
         if key not in self.pending:
+            self._commands += 1
+            self._idle.clear()
             task = self.config_entry.async_create_task(
                 self.hass, self._flush(key), name="ZhongHong batch", eager_start=False
             )
@@ -46,15 +74,23 @@ class Coordinator(DataUpdateCoordinator):
         await asyncio.shield(task)
 
     async def _flush(self, key):
+        try:
+            await self._execute(key)
+        finally:
+            self._commands -= 1
+            if not self._commands:
+                self._idle.set()
+
+    async def _execute(self, key):
         deadline = asyncio.get_running_loop().time() + 18
         await asyncio.sleep(0.32)
         changes, _ = self.pending.pop(key)
         try:
             state = await self.gateway.apply(key, changes, deadline)
         except GatewayError as exc:
-            await self.async_request_refresh()
+            self.hass.async_create_task(self.async_request_refresh())
             raise HomeAssistantError(str(exc)) from exc
-        self.async_set_updated_data(state)
+        self.async_set_updated_data(self._accept(state))
 
 
 async def async_setup_entry(hass, entry):
