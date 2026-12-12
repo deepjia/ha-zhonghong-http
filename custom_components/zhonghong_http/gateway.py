@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from urllib.parse import urlencode
 
+from .interlock import ModeConflict, group, plan
+
 
 class GatewayError(Exception):
     """Transport, protocol or command confirmation failure."""
@@ -46,6 +48,10 @@ class Unit:
     fan: int
     room: float
     alarm: int
+
+    @property
+    def outdoor(self):
+        return int(self.key.split("_", 1)[0])
 
     @classmethod
     def parse(cls, row):
@@ -91,11 +97,20 @@ def decode(raw):
 
 class Gateway:
     def __init__(
-        self, host, username, password, port=80, *, gap_ms=200, discovery_minutes=30
+        self,
+        host,
+        username,
+        password,
+        port=80,
+        *,
+        gap_ms=200,
+        discovery_minutes=30,
+        sync_modes=True,
     ):
         self.host = validate_host(host)
         self.port = int(port)
         self._auth = b64encode(f"{username}:{password}".encode()).decode()
+        self.sync_modes = sync_modes
         self.lock = asyncio.Lock()
         self.gap = gap_ms / 1000
         self.discovery_period = discovery_minutes * 60
@@ -157,11 +172,11 @@ class Gateway:
         except OSError as exc:
             raise GatewayError("Gateway unreachable or timed out") from exc
 
-    async def _snapshot(self):
+    async def _snapshot(self, *, full=False):
         units = {}
         indices = set()
         now = asyncio.get_running_loop().time()
-        discover = self.pages is None or now >= self._discovery_at
+        discover = full or self.pages is None or now >= self._discovery_at
         limit = 32 if discover else self.pages
         for page in range(limit):
             rows = (await self._paced(f=17, p=page)).get("unit")
@@ -192,51 +207,96 @@ class Gateway:
         async with self.lock:
             return await self._snapshot()
 
+    @staticmethod
+    def _fields(u, patch):
+        fields = {k: getattr(u, k) for k in ("on", "mode", "tempSet", "fan")}
+        if not patch.keys() <= fields.keys() or not all(
+            type(v) is int for v in patch.values()
+        ):
+            raise GatewayError("Invalid command")
+        fields.update(patch)
+        if (
+            fields["on"] not in (0, 1)
+            or not 16 <= fields["tempSet"] <= 32
+            or fields["mode"] not in (0, 1, 2, 3, 4, 5, 6, 8, 9, 10)
+            or fields["fan"] not in (0, 1, 2, 4, 6)
+        ):
+            raise GatewayError("Unsupported unit settings")
+
+        return fields
+
     async def apply(self, key, patch, deadline):
         async with self.lock:
-            state = await self._snapshot()
+            # A new page of rooms may have appeared since discovery.
+            full = bool(patch.get("on") or "mode" in patch)
+            state = await self._snapshot(full=full)
             if key not in state:
                 raise GatewayError("Unit not found")
+            self._fields(state[key], patch)
+            steps = plan(state, key, patch, self.sync_modes)
+            if len(steps) == 1:
+                return await self._write(state, key, steps[0].changes, deadline)
+            # Validate every room before touching the first one.
+            expected = {
+                k: self._fields(u, {})
+                for k, u in group(state, key).items()
+                if u.on or k == key
+            }
+            for step in steps:
+                self._fields(state[step.key], step.changes)
+            for step in steps:
+                try:
+                    before = group(state, key)
+                    state = await self._write(
+                        state, step.key, step.changes, deadline, verify_all=True
+                    )
+                    expected[step.key].update(step.changes)
+                    if key not in state:
+                        raise GatewayError("Target disappeared")
+                    current = group(state, key)
+                    if before.keys() != current.keys():
+                        raise GatewayError("Indoor unit list changed")
+                    for k, u in current.items():
+                        if k not in expected and u.on:
+                            raise GatewayError("Another room was turned on")
+                        if k in expected and self._fields(u, {}) != expected[k]:
+                            raise GatewayError(f"Settings changed on {u.name}")
+                except GatewayError as exc:
+                    raise ModeConflict(
+                        f"Stopped switching at {step.key} ({exc}). Check all rooms including fan-only units."
+                    ) from exc
+            return state
 
-            def matches():
-                return key in state and all(
-                    getattr(state[key], k) == v for k, v in patch.items()
-                )
+    async def _write(self, state, key, patch, deadline, *, verify_all=False):
+        u = state[key]
+        fields = self._fields(u, patch)
+        verify = fields if verify_all else patch
 
-            if matches():
-                return state
-            u = state[key]
-            fields = {k: getattr(u, k) for k in ("on", "mode", "tempSet", "fan")}
-            if not patch.keys() <= fields.keys() or not all(
-                type(v) is int for v in patch.values()
-            ):
-                raise GatewayError("Invalid command")
-            fields.update(patch)
-            if (
-                fields["on"] not in (0, 1)
-                or not 16 <= fields["tempSet"] <= 32
-                or fields["mode"] not in (0, 1, 2, 3, 4, 5, 6, 8, 9, 10)
-                or fields["fan"] not in (0, 1, 2, 4, 6)
-            ):
-                raise GatewayError("Unsupported unit settings")
-            if asyncio.get_running_loop().time() > deadline:
-                raise ExpiredCommand("Command expired")
+        def matches():
+            return key in state and all(
+                getattr(state[key], k) == v for k, v in verify.items()
+            )
+
+        if matches():
+            return state
+        if asyncio.get_running_loop().time() > deadline:
+            raise ExpiredCommand("Command expired")
+        try:
+            await self._paced(f=18, idx=u.idx, deadline=deadline, **fields)
+        except (AuthError, ExpiredCommand):
+            raise
+        except GatewayError:
+            # A timeout can happen after the device accepted the write.
+            # Verify before reporting failure. Never replay a write.
+            pass
+        for delay in (0.7, 1.0, 1.5):
+            await asyncio.sleep(delay)
             try:
-                await self._paced(f=18, idx=u.idx, deadline=deadline, **fields)
-            except (AuthError, ExpiredCommand):
+                state = await self._snapshot()
+            except AuthError:
                 raise
             except GatewayError:
-                # A timeout can happen after the device accepted the write.
-                # Verify before reporting failure. Never replay a write.
-                pass
-            for delay in (0.7, 1.0, 1.5):
-                await asyncio.sleep(delay)
-                try:
-                    state = await self._snapshot()
-                except AuthError:
-                    raise
-                except GatewayError:
-                    continue
-                if matches():
-                    return state
-            raise GatewayError("Command not confirmed by gateway")
+                continue
+            if matches():
+                return state
+        raise GatewayError("Command not confirmed by gateway")

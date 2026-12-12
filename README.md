@@ -72,6 +72,23 @@ HTTP Basic authentication sends credentials over an unencrypted connection. Use 
 | 风速可选自动、高、中、低、静音。静音取决于固件。 | Fan speeds include auto, high, medium, low and silent. Silent mode depends on firmware support. |
 | 完整发现时自动添加新室内机。网关不再报告的设备显示为不可用。 | Full discovery adds new indoor units automatically. Units missing from the gateway response become unavailable. |
 
+### 同外机冷热联动 · Shared outdoor unit mode changes
+
+**默认开启。** 按网关返回的外机地址 `oa` 分组。请先确认地址与实际外机一致。若只想阻止冲突，请在集成配置中关闭自动切换。
+
+**Enabled by default.** Rooms are grouped by outdoor address `oa`. Check that each address matches a physical outdoor unit. Turn off automatic switching in the integration options to reject conflicts instead.
+
+| 操作 · Action | 同外机内机的行为 | Effect on rooms sharing the outdoor unit |
+| --- | --- | --- |
+| 制热 · Heat | 正在制冷或除湿的房间切到制热，各自保留温度和风速。 | Rooms cooling or drying switch to heat and keep their own setpoints and fan speeds. |
+| 制冷、除湿 · Cool or dry | 制热中的房间切到所选模式。制冷和除湿彼此兼容。 | Heating rooms follow the selected mode. Cooling and dry modes can coexist. |
+| 仅开机 · Power on | 记忆模式与当前冷热方向冲突时，仅新开的内机跟随外机方向。 | If the saved mode conflicts, only the unit being turned on follows the active direction. |
+| 关机、送风、调温、调风速 · Off, fan-only, temperature or fan speed | 不改变其他房间。 | Other rooms are unaffected. |
+
+其他已关机、纯送风或不同外机的内机不参与联动。开机或选模式前完整读取所有分页。多台同时换向时，部分参与联动的内机会短暂送风，随后恢复各自设定。每一步都会回读。操作超时、状态变化或回读失败可能导致部分房间已切换或停留在送风，请核对每台内机。集成不会自动回滚，也不会在后台改写墙控或其他客户端的指令。
+
+Other rooms that are off, in fan-only mode or on another outdoor unit are excluded. Power-on and mode commands read all pages first. Some affected rooms may briefly run in fan-only mode during a reversal. Each step is verified. A timeout, unexpected state change or failed confirmation can leave some rooms switched or in fan-only mode. Check each unit. The integration does not roll back changes or enforce modes during background polling.
+
 ### 连续控制 · Consecutive commands
 
 同一台室内机在 320 毫秒内收到的命令会合并。同一字段以最后一次设置为准，例如连续设置 23 °C、24 °C，最终目标为 24 °C。所有室内机共用一个读写队列。每次写入前重新读取状态，排队超过 18 秒的命令失效。

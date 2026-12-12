@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from custom_components.zhonghong_http.interlock import ModeConflict
 from homeassistant import bootstrap, config_entries, core, loader
 from custom_components.zhonghong_http.gateway import (
     Gateway,
@@ -103,9 +104,9 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 call(1, "set_hvac_mode", hvac_mode="heat"),
             )
             self.assertEqual(self.peak, 1)
-            self.assertEqual(len(self.writes), 2)
+            self.assertEqual(len(self.writes), 3)
             self.assertIn(dict(idx=0, on=1, mode=1, tempSet=23, fan=4), self.writes)
-            self.assertEqual(h.states.get(units[0]).state, "cool")
+            self.assertEqual(h.states.get(units[0]).state, "heat")
             self.assertEqual(h.states.get(units[0]).attributes["temperature"], 23)
             self.assertEqual(h.states.get(units[1]).state, "heat")
             self.assertEqual(c.update_interval.total_seconds(), 5)
@@ -130,6 +131,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             result = await options.async_configure(
                 form["flow_id"],
                 {
+                    "sync_modes": False,
                     "gap_ms": 250,
                     "idle_seconds": 20,
                     "active_seconds": 8,
@@ -138,6 +140,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(result["type"], "create_entry")
             await h.async_block_till_done()
+            self.assertFalse(entry.runtime_data.gateway.sync_modes)
             self.assertEqual(entry.runtime_data.gateway.gap, 0.25)
             self.assertEqual(entry.runtime_data.update_interval.total_seconds(), 8)
             self.assertTrue(await h.config_entries.async_unload(entry.entry_id))
@@ -174,3 +177,89 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         await gw.read()
         self.assertEqual(len(times), 3)
         self.assertTrue(all(b - a >= 0.099 for a, b in zip(times, times[1:])))
+
+    def gateway(self):
+        g = Gateway("192.168.22.22", "admin", "", gap_ms=0)
+        g._request = self.request
+        return g
+
+    async def change(self, g, patch, key="1_1"):
+        return await g.apply(key, patch, asyncio.get_running_loop().time() + 18)
+
+    async def test_heat_from_cool_and_dry(self):
+        self.rows[0].update(on=1, mode=1, tempSet=24)
+        self.rows[1].update(on=1, mode=2, tempSet=21, fan=2)
+        for i, (oa, on, mode) in enumerate(
+            [(1, 1, 4), (1, 0, 2), (2, 1, 1), (1, 1, 5)], 2
+        ):
+            self.rows.append(
+                dict(self.rows[0], oa=oa, ia=i + 1, idx=i, on=on, mode=mode)
+            )
+        g = self.gateway()
+
+        async def check(**p):
+            result = await self.request(**p)
+            if p["f"] == 18:
+                active = {r["mode"] for r in self.rows if r["oa"] == 1 and r["on"]}
+                self.assertFalse(8 in active and active.intersection({1, 2, 5}))
+            return result
+
+        g._request = check
+        result = await self.change(g, {"on": 1, "mode": 8, "tempSet": 25})
+        self.assertEqual({w["idx"] for w in self.writes}, {0, 1, 5})
+        self.assertEqual([u.mode for u in result.values()], [8, 8, 4, 2, 1, 8])
+        self.assertEqual((result["1_2"].tempSet, result["1_2"].fan), (21, 2))
+        self.assertEqual(result["1_1"].tempSet, 25)
+
+    async def test_compatible_modes_and_plain_power(self):
+        g = self.gateway()
+        self.rows[1].update(on=1, mode=2)
+        await self.change(g, {"on": 1, "mode": 1})
+        self.assertEqual([w["idx"] for w in self.writes], [0])
+        self.rows[0].update(on=0, mode=8)
+        await self.change(g, {"on": 1})
+        self.assertEqual(self.rows[0]["mode"], 1)
+        self.assertEqual(self.rows[1]["mode"], 2)
+        await self.change(g, {"on": 1, "mode": 4})
+        await self.change(g, {"on": 0})
+        self.assertTrue(all(w["idx"] == 0 for w in self.writes))
+
+    async def test_reverse_and_guard(self):
+        self.rows[1].update(on=1, mode=8, tempSet=22, fan=4)
+        g = self.gateway()
+        g.sync_modes = False
+        with self.assertRaises(ModeConflict):
+            await self.change(g, {"on": 1, "mode": 2})
+        self.assertFalse(self.writes)
+        g.sync_modes = True
+        await self.change(g, {"on": 1, "mode": 2})
+        self.assertEqual([w["idx"] for w in self.writes], [1, 0])
+        self.assertEqual(
+            (self.rows[1]["tempSet"], self.rows[1]["fan"], self.rows[1]["mode"]),
+            (22, 4, 2),
+        )
+
+    async def test_external_change_stops_sequence(self):
+        for r in self.rows:
+            r.update(on=1, mode=1)
+        g = self.gateway()
+
+        async def intervene(**p):
+            result = await self.request(**p)
+            if p["f"] == 18:
+                self.rows[0]["tempSet"] = 19
+            return result
+
+        g._request = intervene
+        with self.assertRaises(ModeConflict):
+            await self.change(g, {"mode": 8, "on": 1})
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(self.rows[0]["tempSet"], 19)
+
+    async def test_mode_check_discovers_new_page(self):
+        g = self.gateway()
+        await g.read()
+        self.rows.append(dict(self.rows[1], idx=2, ia=3, on=1, mode=0))
+        with self.assertRaises(ModeConflict):
+            await self.change(g, {"mode": 8, "on": 1})
+        self.assertEqual(self.writes, [])

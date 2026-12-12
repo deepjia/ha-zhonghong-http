@@ -9,6 +9,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .gateway import AuthError, Gateway, GatewayError
+from .interlock import ModeConflict
 from .settings import LIMITS
 
 DOMAIN = "zhonghong_http"
@@ -26,7 +27,9 @@ class Coordinator(DataUpdateCoordinator):
             always_update=True,
         )
         self.options = {k: entry.options.get(k, v[0]) for k, v in LIMITS.items()}
+        self.options["sync_modes"] = entry.options.get("sync_modes", True)
         self.gateway = Gateway(
+            sync_modes=self.options["sync_modes"],
             **entry.data,
             gap_ms=self.options["gap_ms"],
             discovery_minutes=self.options["discovery_minutes"],
@@ -87,6 +90,13 @@ class Coordinator(DataUpdateCoordinator):
         changes, _ = self.pending.pop(key)
         try:
             state = await self.gateway.apply(key, changes, deadline)
+        except ModeConflict as exc:
+            self.hass.async_create_task(self.async_request_refresh())
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="mode_conflict",
+                translation_placeholders={"detail": str(exc)},
+            ) from exc
         except GatewayError as exc:
             self.hass.async_create_task(self.async_request_refresh())
             raise HomeAssistantError(str(exc)) from exc

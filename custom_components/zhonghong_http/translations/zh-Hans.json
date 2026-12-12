@@ -51,7 +51,8 @@
           "gap_ms": "请求最小间隔（毫秒）",
           "active_seconds": "运行时轮询间隔（秒）",
           "idle_seconds": "全关时轮询间隔（秒）",
-          "discovery_minutes": "完整发现间隔（分钟）"
+          "discovery_minutes": "完整发现间隔（分钟）",
+          "sync_modes": "自动切换同一外机下冷热方向冲突的运行中内机（关闭时拒绝冲突）"
         }
       }
     }
@@ -67,6 +68,11 @@
       "last_success": {
         "name": "上次成功读取时间"
       }
+    }
+  },
+  "exceptions": {
+    "mode_conflict": {
+      "message": "同一外机的冷热切换未完成，请检查各房间状态。{detail}"
     }
   }
 }

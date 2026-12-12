@@ -103,4 +103,12 @@ class PollOptions(config_entries.OptionsFlowWithReload):
                 for k, (default, low, high) in LIMITS.items()
             }
         )
+        schema = schema.extend(
+            {
+                vol.Required(
+                    "sync_modes",
+                    default=self.config_entry.options.get("sync_modes", True),
+                ): bool
+            }
+        )
         return self.async_show_form(step_id="init", data_schema=schema)

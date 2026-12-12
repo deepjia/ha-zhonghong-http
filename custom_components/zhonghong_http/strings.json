@@ -51,7 +51,8 @@
           "gap_ms": "Minimum request gap (ms)",
           "active_seconds": "Active poll interval (s)",
           "idle_seconds": "Idle poll interval (s)",
-          "discovery_minutes": "Full discovery interval (min)"
+          "discovery_minutes": "Full discovery interval (min)",
+          "sync_modes": "Switch active rooms with conflicting modes on the same outdoor unit (off blocks conflicts)"
         }
       }
     }
@@ -67,6 +68,11 @@
       "last_success": {
         "name": "Last successful snapshot"
       }
+    }
+  },
+  "exceptions": {
+    "mode_conflict": {
+      "message": "Shared outdoor unit mode change stopped. Check each room. {detail}"
     }
   }
 }
