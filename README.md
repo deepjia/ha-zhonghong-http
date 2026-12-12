@@ -1,7 +1,7 @@
 <p align="center">
   <img src="custom_components/zhonghong_http/brand/icon.png" alt="ZhongHong HTTP" width="104" height="104" />
 </p>
-<h1 align="center">ZhongHong HTTP · 中弘空调</h1>
+<h1 align="center">ZhongHong HTTP · 中弘 VRF 空调</h1>
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=deepjia&amp;repository=ha-zhonghong-http&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS / Marketplace" /></a>
@@ -9,53 +9,121 @@
   <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=zhonghong_http"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Add Integration" /></a>
 </p>
 
-安装时先点左侧按钮打开 Marketplace。安装并重启 Home Assistant 后，点右侧按钮添加集成。
+本集成支持**部分可通过本地 HTTP 控制的中弘 VRF 网关**，可在 Home Assistant 中独立查看和控制每台室内机。兼容性取决于网关固件提供的 HTTP CGI 接口。集成支持直接返回 JSON 的 HTTP/0.9 风格响应，无需 Node-RED、MQTT、curl 或中弘 TCP/UDP 二进制协议。
 
-Home Assistant 自定义集成，面向提供网页空调管理功能的中弘 B17 有线网关。通过本地 HTTP CGI 读取和控制室内机，支持直接返回 JSON 的 HTTP/0.9 风格响应。无需 Node-RED、MQTT、curl 或中弘 TCP/UDP 二进制协议。
+This Home Assistant integration supports **select ZhongHong VRF gateways with local HTTP control**. It lets you monitor and control each indoor unit independently. Compatibility depends on the HTTP CGI interface provided by the gateway firmware. The integration handles HTTP/0.9-style responses containing raw JSON and runs without Node-RED, MQTT, curl or the proprietary ZhongHong TCP/UDP protocol.
 
-支持 Home Assistant Core 2026.12.0 及以上版本。开发时在 Core 2026.12.2 上验证了 B17 米家有线版的分页读取、实体加载和卸载。控制路径已用模拟网关测试，真实设备写入尚待验证。不同固件的模式、风速与索引可能不同。请先用一台室内机核对墙控和网页。
+**快速安装 · Quick start**
 
-## 从 Marketplace 安装
+先点左侧按钮打开 Marketplace，安装后重启 Home Assistant，再点右侧按钮添加集成。<br>
+Use the left button to open Marketplace. Install the integration, restart Home Assistant, then use the right button to start setup.
 
-1. 在 Home Assistant 打开 Marketplace，选择「通过链接添加」（Add from link）。按提示连接 GitHub。
-2. 填入 `https://github.com/deepjia/ha-zhonghong-http`，选择 Integration，添加并安装 **ZhongHong HTTP**。
-3. 重启 Home Assistant。在「设置 → 设备与服务 → 添加集成」中搜索 **ZhongHong HTTP**。
-4. 输入网关的局域网 IPv4 地址、网页端口（默认 80）、用户名和密码。空密码可留空。配置和重新配置均只查询状态，重新配置时需要重新输入密码。
+## 兼容性 · Compatibility
 
-也可以将仓库中的 `custom_components/zhonghong_http` 完整复制到 HA 配置目录下对应位置，再从第 3 步继续。参见 [Marketplace 官方说明](https://www.home-assistant.io/integrations/marketplace/)。
-
-本集成使用 HTTP Basic 认证，局域网内凭据未经加密。仅在可信网络使用，请勿将网关暴露到公网。HA 将登录信息保存到配置条目，请保护好备份。
-
-## 功能和限制
-
-- 按外机和内机地址生成独立 climate 实体，显示室温、目标温度、风速及报警代码。新增室内机会在完整发现时自动加入，消失的设备会显示为不可用。
-- 开关、制冷、制热、除湿、送风，18–30 °C 整度调温，自动、高、中、低、静音风速。静音取决于固件。未识别的运行模式显示为未知。
-- 首次使用 `f=17` 分页读取到空页，后续只读取已知有效页。以当前返回的 idx 写入 `f=18`。发现重复地址或索引会停止操作。
-- 同一室内机在 320 毫秒窗口内的命令合并，同一字段以最后一次为准。所有室内机共用一把读写锁。执行前重新读取最新状态，超过 18 秒的排队命令失效。
-- 写入后最多回读三次。响应超时时只核对实际状态，避免重复写入。回读未确认会向 HA 返回错误，请以网页和墙控为准。其他控制器在读写之间的操作仍可能发生冲突。
-
-## 轮询和诊断
-
-在「设置 → 设备与服务 → ZhongHong HTTP → 配置」中调整以下选项。保存后集成会重新加载。
-
-| 选项 | 默认 | 范围 |
+| 项目 · Item | 中文 | English |
 | --- | --- | --- |
-| 相邻请求之间的最短等待 | 200 毫秒 | 100–1000 毫秒 |
-| 至少一台开机 | 5 秒 | 3–60 秒 |
-| 全部关机 | 15 秒 | 5–300 秒 |
-| 完整分页发现 | 30 分钟 | 1–1440 分钟 |
+| 系统要求 · Requirements | Home Assistant Core 2026.12.0 或更高版本 | Home Assistant Core 2026.12.0 or later |
+| 唯一实测机型 · Only model tested | **中弘 B17 米家＋有线网口版** | **ZhongHong B17, Mijia + wired Ethernet edition** |
+| 实机验证 · Hardware tests | 在 Core 2026.12.2 上验证了分页读取、实体加载和卸载。 | Paginated reads, entity setup and unloading were verified on Core 2026.12.2. |
+| 控制测试 · Control tests | 控制指令已通过模拟网关测试，实机写入尚待验证。 | Control commands passed simulated gateway tests. Writes to physical units remain unverified. |
 
-后台轮询会等待待执行的控制命令。已开始的读取会先完成。轮询连续失败时，重试间隔依次为 5、10、20、40、60 秒，之后保持 60 秒，成功后恢复正常。登录失败需要重新认证。各客户端之间不共享锁，网关网页服务失去响应时仍可能需要人工处理。
+**其他型号如何判断兼容性？** 网关需要支持通过 `/cgi-bin/api.html` 读取室内机状态（`f=17`）和写入设置（`f=18`）。仅能打开管理网页无法确认兼容。其他型号和固件的模式、风速和设备索引可能不同，首次控制建议先选一台室内机，对照墙控和网关网页确认结果。
 
-网关诊断传感器显示最近一次成功请求的耗时、集成加载以来的请求失败总数和上次成功读取整组状态的时间。下载诊断文件还可查看有效页数、累计请求数及连续轮询失败次数。文件不包含登录信息、网关地址或房间名。
+**How can I check another model?** The gateway must support reading indoor unit states (`f=17`) and writing settings (`f=18`) through `/cgi-bin/api.html`. Access to a web interface alone does not establish compatibility. Modes, fan speeds and unit indices can vary by model and firmware. Start with one indoor unit and check the result on both the wall controller and the gateway web page.
 
-## 从 Node-RED 迁移
+## 安装与配置 · Installation and setup
 
-新集成会创建新的实体，原有 MQTT 实体和引用它们的自动化不会自动迁移。保留原流程备份，先核对新实体的地址和温度，再暂停对应的旧控制流程，逐台验证并更新自动化引用。避免两套控制同时向网关写入。需要回退时先停用本集成，再启用原流程。
+1. 打开 Home Assistant 的 **Marketplace → 通过链接添加**，按提示连接 GitHub。<br>
+   In Home Assistant, open **Marketplace → Add from link** and connect GitHub if prompted.
+2. 粘贴下方仓库链接，选择 **Integration**，添加并安装 **ZhongHong HTTP**。<br>
+   Paste the repository URL below, select **Integration**, then add and install **ZhongHong HTTP**.
 
-## Development
+   ```text
+   https://github.com/deepjia/ha-zhonghong-http
+   ```
 
-Local climate integration for ZhongHong B17 gateways with a compatible web CGI. Tests use synthetic data and do not send commands to physical devices.
+3. 重启 Home Assistant。在 **设置 → 设备与服务 → 添加集成** 中搜索 **ZhongHong HTTP**。<br>
+   Restart Home Assistant. Go to **Settings → Devices & services → Add integration** and search for **ZhongHong HTTP**.
+4. 填写中弘网关的局域网 IPv4 地址、网页端口（默认 80）、用户名和密码。网关没有密码时可留空。<br>
+   Enter the gateway’s local IPv4 address, web port (default 80), username and password. Leave the password blank if the gateway has none.
+
+配置和重新配置时只读取状态。重新配置时请重新输入密码。<br>
+Setup and reconfiguration only read device status. Re-enter the password when reconfiguring.
+
+**手动安装 · Manual installation**
+
+将整个 `custom_components/zhonghong_http` 目录复制到 Home Assistant 配置目录下的 `custom_components/` 中，然后从第 3 步继续。<br>
+Copy the entire `custom_components/zhonghong_http` folder into `custom_components/` in your Home Assistant configuration directory, then continue from step 3.
+
+[Marketplace 官方说明 · Official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/)
+
+**安全提示 · Security**
+
+网关通过 HTTP Basic 认证，凭据在网络上传输时未经加密。请仅在可信局域网使用，避免将网关暴露到公网。Home Assistant 将登录信息保存在配置条目中，请妥善保管备份。
+
+HTTP Basic authentication sends credentials over an unencrypted connection. Use a trusted local network and keep the gateway off the public internet. Home Assistant stores credentials in the config entry, so protect your backups.
+
+## 功能与限制 · Features and limits
+
+| 中文 | English |
+| --- | --- |
+| 每台室内机对应一个 `climate` 实体，按外机和内机地址识别，显示室温、目标温度、风速和报警代码。 | Each indoor unit has a `climate` entity identified by its outdoor and indoor addresses. It reports room temperature, target temperature, fan speed and alarm code. |
+| 支持开关、制冷、制热、除湿、送风和 18–30 °C 整度调温。未识别的运行模式显示为未知。 | Supports power, cooling, heating, dry mode, fan-only mode and a target of 18–30 °C in 1 °C steps. Unrecognized modes appear as unknown. |
+| 风速可选自动、高、中、低、静音。静音取决于固件。 | Fan speeds include auto, high, medium, low and silent. Silent mode depends on firmware support. |
+| 完整发现时自动添加新室内机。网关不再报告的设备显示为不可用。 | Full discovery adds new indoor units automatically. Units missing from the gateway response become unavailable. |
+
+### 连续控制 · Consecutive commands
+
+同一台室内机在 320 毫秒内收到的命令会合并。同一字段以最后一次设置为准，例如连续设置 23 °C、24 °C，最终目标为 24 °C。所有室内机共用一个读写队列。每次写入前重新读取状态，排队超过 18 秒的命令失效。
+
+Commands for the same unit are batched over 320 ms. The last value for each setting wins. For example, setting 23 °C and then 24 °C within the window results in a 24 °C target. All units share serialized gateway access. The integration reads the latest state before writing and discards commands waiting longer than 18 seconds.
+
+写入后最多回读三次。若写入响应超时，集成会检查实际状态，避免重复发送命令。无法确认时 Home Assistant 会报错，请核对网页和墙控。其他控制器仍可能在读写之间改变状态。
+
+The integration checks the result up to three times. If the write response times out, it reads the state without resending the command. If confirmation fails, Home Assistant reports an error. Check the gateway page and wall controller, since another controller can change the state between a read and a write.
+
+## 轮询和诊断 · Polling and diagnostics
+
+在 **设置 → 设备与服务 → ZhongHong HTTP → 配置** 中调整参数。保存后集成会重新加载。<br>
+Open **Settings → Devices & services → ZhongHong HTTP → Configure**. Saving changes reloads the integration.
+
+| 选项 | Setting | 默认值 · Default | 范围 · Range |
+| --- | --- | ---: | ---: |
+| 相邻请求最短间隔 | Minimum gap between requests | 200 ms | 100–1000 ms |
+| 至少一台开机 | Poll interval while any unit is on | 5 s | 3–60 s |
+| 全部关机 | Poll interval while all units are off | 15 s | 5–300 s |
+| 完整分页发现 | Full discovery interval | 30 min | 1–1440 min |
+
+首次发现时，集成用 `f=17` 逐页读取，直到返回空页。常规轮询只读取已知有效页。写入时用最新的 `idx` 调用 `f=18`。发现重复地址或索引会停止本次操作。
+
+During discovery, the integration reads `f=17` pages until it receives an empty page. Routine polls read only known nonempty pages. Writes use `f=18` with the latest `idx`. Duplicate addresses or indices stop the operation.
+
+已开始的读取会先完成，待执行的控制命令优先于下一轮后台轮询。轮询连续失败时，重试间隔依次为 5、10、20、40、60 秒，之后保持 60 秒，成功后恢复正常。登录失败需要重新认证。网关网页服务停止响应时仍可能需要人工处理。
+
+Reads in progress finish first. Pending commands take priority over the next background poll. After consecutive failures, the polling delay rises to 5, 10, 20, 40 and then 60 seconds. It stays at 60 seconds until a successful read restores normal polling. Authentication failures require reauthentication. An unresponsive gateway web service may still need manual attention.
+
+**诊断数据 · Diagnostic data**
+
+三个网关传感器分别显示最近一次成功请求的耗时、集成加载以来的请求失败总数和上次成功读取全部状态的时间。下载诊断文件还可查看有效页数、请求总数和连续轮询失败次数。文件不含登录信息、网关地址或房间名。
+
+Three gateway sensors report the duration of the last successful request, failed requests since the integration loaded and the time of the last complete state read. The diagnostics download also includes the page count, total requests and consecutive polling failures. It excludes credentials, the gateway address and room names.
+
+## 从 Node-RED 迁移 · Migrating from Node-RED
+
+新集成会创建独立实体。现有 MQTT 实体和自动化引用不会自动迁移。<br>
+The integration creates new entities. Existing MQTT entities and automation references do not migrate automatically.
+
+1. 备份原流程，核对新实体的地址和温度。<br>
+   Back up the original flow and verify each new entity’s address and temperatures.
+2. 暂停对应的旧控制流程，再逐台测试新实体，避免两个控制器同时写入。<br>
+   Pause the old control flow before testing each new entity to avoid simultaneous writes.
+3. 更新自动化中的实体引用。若需回退，先停用本集成，再恢复原流程和引用。<br>
+   Update entity references in automations. To roll back, disable this integration first, then restore the old flow and references.
+
+## 开发与发布 · Development and releases
+
+测试使用模拟数据，不会向真实设备发送控制命令。<br>
+Tests use synthetic data and send no commands to physical devices.
 
 ```sh
 python3.14 -m venv .venv
@@ -63,6 +131,9 @@ python3.14 -m venv .venv
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Push a tag matching the manifest version (for example `v0.2.0`) after merging to main. GitHub Actions runs the tests, checks the version and publishes a release with notes from `notes/<tag>.md` when available.
+合并到 `main` 后，推送与 `manifest.json` 版本匹配的标签，例如 `v0.2.1`。GitHub Actions 会运行测试、核对版本，并在通过后发布。如有 `notes/<tag>.md`，会将其用作发布说明。
 
-MIT licensed. This is an independent community project.
+After merging to `main`, push a tag matching the version in `manifest.json`, such as `v0.2.1`. GitHub Actions runs the tests, checks the version and publishes the release on success. It uses `notes/<tag>.md` for release notes when available.
+
+独立社区项目，采用 [MIT 许可证](LICENSE)。<br>
+An independent community project released under the [MIT License](LICENSE).
