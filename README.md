@@ -1,4 +1,7 @@
-# ZhongHong HTTP · 中弘空调
+<p align="center">
+  <img src="custom_components/zhonghong_http/brand/icon.png" alt="ZhongHong HTTP" width="104" height="104" />
+</p>
+<h1 align="center">ZhongHong HTTP · 中弘空调</h1>
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=deepjia&amp;repository=ha-zhonghong-http&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS / Marketplace" /></a>
