@@ -68,6 +68,8 @@ HTTP Basic authentication sends credentials over an unencrypted connection. Use 
 | 中文 | English |
 | --- | --- |
 | 每台室内机对应一个 `climate` 实体，按外机和内机地址识别，显示室温、目标温度、风速和报警代码。 | Each indoor unit has a `climate` entity identified by its outdoor and indoor addresses. It reports room temperature, target temperature, fan speed and alarm code. |
+| 同一设备还有模式和风速两个 `select`，以及目标温度 `number`（18–30°C，步长 1°C）。它们共享轮询和指令队列。关机时调风速、温度不请求开机。选择非关闭模式会开机并沿用外机模式保护。 | Each device also exposes mode and fan speed as `select` entities and target temperature as a `number` (18–30°C in 1°C steps). All controls share polling and the command queue. Fan and temperature changes do not request power-on. Selecting a non-off mode requests power-on with the same outdoor-unit safeguards. |
+| 自动化使用原始选项值。模式为 `off`、`cool`、`heat`、`dry`、`fan_only`，风速为 `auto`、`low`、`medium`、`high`、`silent`。 | Use raw option values in automations. Modes are `off`, `cool`, `heat`, `dry`, `fan_only`. Fan speeds are `auto`, `low`, `medium`, `high`, `silent`. |
 | 支持开关、制冷、制热、除湿、送风和 18–30 °C 整度调温。未识别的运行模式显示为未知。 | Supports power, cooling, heating, dry mode, fan-only mode and a target of 18–30 °C in 1 °C steps. Unrecognized modes appear as unknown. |
 | 风速可选自动、高、中、低、静音。静音取决于固件。 | Fan speeds include auto, high, medium, low and silent. Silent mode depends on firmware support. |
 | 完整发现时自动添加新室内机。网关不再报告的设备显示为不可用。 | Full discovery adds new indoor units automatically. Units missing from the gateway response become unavailable. |

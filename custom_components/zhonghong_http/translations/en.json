@@ -68,6 +68,33 @@
       "last_success": {
         "name": "Last successful snapshot"
       }
+    },
+    "select": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "off": "Off",
+          "cool": "Cool",
+          "heat": "Heat",
+          "dry": "Dry",
+          "fan_only": "Fan-only"
+        }
+      },
+      "fan": {
+        "name": "Fan speed",
+        "state": {
+          "auto": "Auto",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "silent": "Silent"
+        }
+      }
+    },
+    "number": {
+      "target_temperature": {
+        "name": "Target temperature"
+      }
     }
   },
   "exceptions": {

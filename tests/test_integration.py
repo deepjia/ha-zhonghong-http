@@ -1,21 +1,22 @@
 """Run against Home Assistant Core with no real network traffic."""
 
 import asyncio
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from custom_components.zhonghong_http.interlock import ModeConflict
 from homeassistant import bootstrap, config_entries, core, loader
+
 from custom_components.zhonghong_http.gateway import (
+    AuthError,
     Gateway,
     GatewayError,
-    AuthError,
     decode,
     validate_host,
 )
+from custom_components.zhonghong_http.interlock import ModeConflict
 
 
 class Tests(unittest.IsolatedAsyncioTestCase):
@@ -92,13 +93,49 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             await c.async_refresh()
             self.assertEqual(c.gateway.requests, 5)
 
+            from homeassistant.helpers import entity_registry as er
+
+            registry = er.async_get(h)
+            device = registry.async_get(units[0]).device_id
+            self.assertIsNotNone(device)
+            controls = {
+                registry.async_get(x.entity_id).translation_key: x.entity_id
+                for domain in ("select", "number")
+                for x in h.states.async_all(domain)
+                if registry.async_get(x.entity_id).device_id == device
+            }
+            self.assertEqual(set(controls), {"mode", "fan", "target_temperature"})
+
+            async def choose(key, option):
+                await h.services.async_call(
+                    "select",
+                    "select_option",
+                    {"entity_id": controls[key], "option": option},
+                    blocking=True,
+                )
+
+            await asyncio.gather(
+                choose("fan", "high"),
+                h.services.async_call(
+                    "number",
+                    "set_value",
+                    {"entity_id": controls["target_temperature"], "value": 27},
+                    blocking=True,
+                ),
+            )
+            self.assertEqual(len(self.writes), 1)
+            self.assertEqual(self.writes.pop()["on"], 0)
+            self.assertEqual(h.states.get(units[0]).attributes["temperature"], 27)
+            self.assertEqual(h.states.get(units[0]).attributes["fan_mode"], "high")
+            self.assertEqual(h.states.get(controls["mode"]).state, "off")
+
             async def call(index, service, **kw):
                 await h.services.async_call(
                     "climate", service, {"entity_id": units[index], **kw}, blocking=True
                 )
 
             await asyncio.gather(
-                call(0, "set_hvac_mode", hvac_mode="cool"),
+                choose("mode", "cool"),
                 call(0, "set_temperature", temperature=23),
                 call(0, "set_fan_mode", fan_mode="low"),
                 call(1, "set_hvac_mode", hvac_mode="heat"),
@@ -106,6 +143,11 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.peak, 1)
             self.assertEqual(len(self.writes), 3)
             self.assertIn(dict(idx=0, on=1, mode=1, tempSet=23, fan=4), self.writes)
+            self.assertEqual(h.states.get(controls["mode"]).state, "heat")
+            self.assertEqual(h.states.get(controls["fan"]).state, "low")
+            self.assertEqual(
+                float(h.states.get(controls["target_temperature"]).state), 23
+            )
             self.assertEqual(h.states.get(units[0]).state, "heat")
             self.assertEqual(h.states.get(units[0]).attributes["temperature"], 23)
             self.assertEqual(h.states.get(units[1]).state, "heat")
@@ -115,6 +157,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             await c.async_refresh()
             await h.async_block_till_done()
             self.assertEqual(len(h.states.async_all("climate")), 3)
+            self.assertEqual(len(h.states.async_all("select")), 6)
+            self.assertEqual(len(h.states.async_all("number")), 3)
             with patch.object(
                 c.gateway, "_request", side_effect=GatewayError("simulated")
             ):

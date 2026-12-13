@@ -13,7 +13,7 @@ from .interlock import ModeConflict
 from .settings import LIMITS
 
 DOMAIN = "zhonghong_http"
-PLATFORMS = [Platform.CLIMATE, Platform.SENSOR]
+PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.SELECT, Platform.NUMBER]
 
 
 class Coordinator(DataUpdateCoordinator):

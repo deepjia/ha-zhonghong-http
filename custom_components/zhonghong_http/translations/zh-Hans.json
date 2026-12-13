@@ -68,6 +68,33 @@
       "last_success": {
         "name": "上次成功读取时间"
       }
+    },
+    "select": {
+      "mode": {
+        "name": "模式",
+        "state": {
+          "off": "关闭",
+          "cool": "制冷",
+          "heat": "制热",
+          "dry": "除湿",
+          "fan_only": "仅送风"
+        }
+      },
+      "fan": {
+        "name": "风速",
+        "state": {
+          "auto": "自动",
+          "low": "低速",
+          "medium": "中速",
+          "high": "高速",
+          "silent": "静音"
+        }
+      }
+    },
+    "number": {
+      "target_temperature": {
+        "name": "目标温度"
+      }
     }
   },
   "exceptions": {
