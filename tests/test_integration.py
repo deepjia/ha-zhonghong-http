@@ -84,7 +84,6 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             units = sorted(h.states.async_entity_ids("climate"))
             self.assertEqual(len(units), 2)
             self.assertEqual(self.writes, [])
-            self.assertEqual(len(h.states.async_all("sensor")), 3)
             c = entry.runtime_data
             self.assertEqual(c.update_interval.total_seconds(), 15)
             c.gateway.gap = 0
@@ -96,6 +95,19 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             from homeassistant.helpers import entity_registry as er
 
             registry = er.async_get(h)
+            sensors = {
+                x.translation_key: x
+                for x in er.async_entries_for_config_entry(registry, entry.entry_id)
+                if x.domain == "sensor"
+            }
+            self.assertEqual(set(sensors), {"failures", "last_success", "latency_ms"})
+            self.assertEqual(
+                set(h.states.async_entity_ids("sensor")), {sensors["failures"].entity_id}
+            )
+            for key in ("last_success", "latency_ms"):
+                self.assertEqual(
+                    sensors[key].disabled_by, er.RegistryEntryDisabler.INTEGRATION
+                )
             device = registry.async_get(units[0]).device_id
             self.assertIsNotNone(device)
             controls = {
@@ -187,6 +199,12 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(entry.runtime_data.gateway.sync_modes)
             self.assertEqual(entry.runtime_data.gateway.gap, 0.25)
             self.assertEqual(entry.runtime_data.update_interval.total_seconds(), 8)
+            for key in ("last_success", "latency_ms"):
+                registry.async_update_entity(sensors[key].entity_id, disabled_by=None)
+            await h.config_entries.async_reload(entry.entry_id)
+            await h.async_block_till_done()
+            for sensor in sensors.values():
+                self.assertIsNotNone(h.states.get(sensor.entity_id))
             self.assertTrue(await h.config_entries.async_unload(entry.entry_id))
             await h.async_block_till_done()
 

@@ -23,6 +23,11 @@ class Diagnostic(CoordinatorEntity, SensorEntity):
     def __init__(self, entry, key):
         super().__init__(entry.runtime_data)
         self._attr_translation_key = key
+        # The timestamp and duration can change on every poll.
+        self._attr_entity_registry_enabled_default = key not in (
+            "last_success",
+            "latency_ms",
+        )
         self._attr_unique_id = f"{entry.entry_id}_gateway_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},

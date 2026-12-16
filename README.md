@@ -123,9 +123,9 @@ Reads in progress finish first. Pending commands take priority over the next bac
 
 **诊断数据 · Diagnostic data**
 
-三个网关传感器分别显示最近一次成功请求的耗时、集成加载以来的请求失败总数和上次成功读取全部状态的时间。下载诊断文件还可查看有效页数、请求总数和连续轮询失败次数。文件不含登录信息、网关地址或房间名。
+新安装默认只启用「请求失败总数」。为减少活动日志和历史记录，「上次成功读取时间」和「最近一次请求耗时」默认禁用。升级会保留已有实体设置。可在网关设备页单独启用或禁用这两项，轮询频率和空调控制不受影响。下载诊断文件仍可查看这两项数据、有效页数、请求总数和连续轮询失败次数。文件不含登录信息、网关地址或房间名。
 
-Three gateway sensors report the duration of the last successful request, failed requests since the integration loaded and the time of the last complete state read. The diagnostics download also includes the page count, total requests and consecutive polling failures. It excludes credentials, the gateway address and room names.
+New installations enable only the failed request counter by default. The last successful snapshot time and last request duration start disabled to reduce activity and history writes. Upgrades preserve existing entity settings. You can toggle either sensor on the gateway device page without affecting polling or climate control. The diagnostics download still includes both values, the page count, total requests and consecutive polling failures. It excludes credentials, the gateway address and room names.
 
 ## 从 Node-RED 迁移 · Migrating from Node-RED
 
