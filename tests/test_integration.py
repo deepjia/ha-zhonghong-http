@@ -102,7 +102,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             }
             self.assertEqual(set(sensors), {"failures", "last_success", "latency_ms"})
             self.assertEqual(
-                set(h.states.async_entity_ids("sensor")), {sensors["failures"].entity_id}
+                set(h.states.async_entity_ids("sensor")),
+                {sensors["failures"].entity_id},
             )
             for key in ("last_success", "latency_ms"):
                 self.assertEqual(
@@ -141,6 +142,25 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(h.states.get(units[0]).attributes["fan_mode"], "high")
             self.assertEqual(h.states.get(controls["mode"]).state, "off")
 
+            self.assertEqual(c.update_interval.total_seconds(), 1)
+            first_deadline = c._fast_until
+            self.assertAlmostEqual(first_deadline - h.loop.time(), 15, delta=1)
+            # Simulate a wall control and wait for the scheduled poll itself.
+            observed = asyncio.Event()
+            self.rows[0]["tempSet"] = 26
+            remove = c.async_add_listener(observed.set)
+            try:
+                await asyncio.wait_for(observed.wait(), timeout=3)
+            finally:
+                remove()
+            self.assertEqual(h.states.get(units[0]).attributes["temperature"], 26)
+            self.assertEqual(self.writes, [])
+            self.assertEqual(c._fast_until, first_deadline)
+            self.assertEqual(c.update_interval.total_seconds(), 1)
+            c._fast_until = h.loop.time() - 1
+            await c.async_refresh()
+            self.assertEqual(c.update_interval.total_seconds(), 15)
+
             async def call(index, service, **kw):
                 await h.services.async_call(
                     "climate", service, {"entity_id": units[index], **kw}, blocking=True
@@ -163,7 +183,13 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(h.states.get(units[0]).state, "heat")
             self.assertEqual(h.states.get(units[0]).attributes["temperature"], 23)
             self.assertEqual(h.states.get(units[1]).state, "heat")
+            self.assertGreater(c._fast_until, first_deadline)
+            self.assertEqual(c.update_interval.total_seconds(), 1)
+            c._fast_until = h.loop.time() - 1
+            await c.async_refresh()
             self.assertEqual(c.update_interval.total_seconds(), 5)
+            await call(0, "set_temperature", temperature=24)
+            self.assertEqual(c.update_interval.total_seconds(), 1)
             self.rows.append(dict(self.rows[0], ia=3, idx=2))
             c.gateway._discovery_at = 0
             await c.async_refresh()
@@ -191,6 +217,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                     "gap_ms": 250,
                     "idle_seconds": 20,
                     "active_seconds": 8,
+                    "fast_seconds": 0,
                     "discovery_minutes": 60,
                 },
             )
@@ -198,6 +225,9 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             await h.async_block_till_done()
             self.assertFalse(entry.runtime_data.gateway.sync_modes)
             self.assertEqual(entry.runtime_data.gateway.gap, 0.25)
+            self.assertEqual(entry.runtime_data.update_interval.total_seconds(), 8)
+            entry.runtime_data.gateway.gap = 0
+            await call(0, "set_temperature", temperature=25)
             self.assertEqual(entry.runtime_data.update_interval.total_seconds(), 8)
             for key in ("last_success", "latency_ms"):
                 registry.async_update_entity(sensors[key].entity_id, disabled_by=None)

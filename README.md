@@ -110,8 +110,17 @@ Open **Settings → Devices & services → ZhongHong HTTP → Configure**. Savin
 | --- | --- | ---: | ---: |
 | 相邻请求最短间隔 | Minimum gap between requests | 200 ms | 100–1000 ms |
 | 至少一台开机 | Poll interval while any unit is on | 5 s | 3–60 s |
+| 操作后快速轮询时长 | Fast polling duration after control | 15 s | 0–30 s |
 | 全部关机 | Poll interval while all units are off | 15 s | 5–300 s |
 | 完整分页发现 | Full discovery interval | 30 min | 1–1440 min |
+
+通过本集成成功控制空调后，所有内机共用约每秒一次的状态刷新，默认持续 15 秒。再次操作成功会重新计时，普通轮询不会延长时间。到期后恢复运行或待机间隔。配置中的持续时间可设为 0–30 秒，设为 0 即可关闭。墙控操作本身不会触发快速轮询。
+
+After a successful command through this integration, the gateway refreshes all units about once per second for 15 seconds by default. Another successful command restarts the window. Regular reads do not extend it. Normal active or idle polling resumes when the window expires. Set the duration to 0–30 seconds in the integration options, or use 0 to disable it. Wall controls alone do not start fast polling.
+
+快速轮询沿用现有请求间隔、指令优先级和失败退避。网关响应慢或分页较多时，刷新可能超过一秒。
+
+Fast polling respects request spacing, command priority and failure backoff. Slow responses or multiple pages can make a refresh take longer than one second.
 
 首次发现时，集成用 `f=17` 逐页读取，直到返回空页。常规轮询只读取已知有效页。写入时用最新的 `idx` 调用 `f=18`。发现重复地址或索引会停止本次操作。
 

@@ -39,9 +39,14 @@ class Coordinator(DataUpdateCoordinator):
         self._idle = asyncio.Event()
         self._idle.set()
         self.pending = {}
+        self._fast_until = 0.0
 
     def _accept(self, state):
         self.consecutive_failures = 0
+        # Only confirmed commands extend the window, never background reads.
+        if self.hass.loop.time() < self._fast_until:
+            self.update_interval = timedelta(seconds=1)
+            return state
         active = any(u.on for u in state.values())
         self.update_interval = timedelta(
             seconds=self.options["active_seconds" if active else "idle_seconds"]
@@ -55,8 +60,10 @@ class Coordinator(DataUpdateCoordinator):
         try:
             return self._accept(await self.gateway.read())
         except AuthError as exc:
+            self._fast_until = 0.0
             raise ConfigEntryAuthFailed(str(exc)) from exc
         except GatewayError as exc:
+            self._fast_until = 0.0
             self.consecutive_failures += 1
             delay = min(60, 5 * 2 ** min(4, self.consecutive_failures - 1))
             self.update_interval = timedelta(seconds=delay)
@@ -98,8 +105,10 @@ class Coordinator(DataUpdateCoordinator):
                 translation_placeholders={"detail": str(exc)},
             ) from exc
         except GatewayError as exc:
+            self._fast_until = 0.0
             self.hass.async_create_task(self.async_request_refresh())
             raise HomeAssistantError(str(exc)) from exc
+        self._fast_until = self.hass.loop.time() + self.options["fast_seconds"]
         self.async_set_updated_data(self._accept(state))
 
 

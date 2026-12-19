@@ -50,6 +50,7 @@
         "data": {
           "gap_ms": "Minimum request gap (ms)",
           "active_seconds": "Active poll interval (s)",
+          "fast_seconds": "Duration of 1-second polling after a command (s, 0 disables)",
           "idle_seconds": "Idle poll interval (s)",
           "discovery_minutes": "Full discovery interval (min)",
           "sync_modes": "Switch active rooms with conflicting modes on the same outdoor unit (off blocks conflicts)"
