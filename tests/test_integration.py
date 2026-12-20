@@ -119,6 +119,17 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             }
             self.assertEqual(set(controls), {"mode", "fan", "target_temperature"})
 
+            def icon(entity_id):
+                return h.states.get(entity_id).attributes["icon"]
+
+            self.assertEqual(icon(units[0]), "mdi:hvac-off")
+            self.assertEqual(icon(controls["mode"]), "mdi:air-conditioner")
+            self.assertEqual(icon(controls["fan"]), "mdi:fan")
+            self.assertEqual(icon(controls["target_temperature"]), "mdi:thermometer")
+            registry.async_update_entity(units[1], icon="mdi:snowflake")
+            await h.async_block_till_done()
+            self.assertEqual(icon(units[1]), "mdi:snowflake")
+
             async def choose(key, option):
                 await h.services.async_call(
                     "select",
@@ -183,6 +194,11 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(h.states.get(units[0]).state, "heat")
             self.assertEqual(h.states.get(units[0]).attributes["temperature"], 23)
             self.assertEqual(h.states.get(units[1]).state, "heat")
+            self.assertEqual(icon(units[0]), "mdi:hvac")
+            self.assertEqual(icon(units[1]), "mdi:snowflake")
+            registry.async_update_entity(units[1], icon=None)
+            await h.async_block_till_done()
+            self.assertEqual(icon(units[1]), "mdi:hvac")
             self.assertGreater(c._fast_until, first_deadline)
             self.assertEqual(c.update_interval.total_seconds(), 1)
             c._fast_until = h.loop.time() - 1

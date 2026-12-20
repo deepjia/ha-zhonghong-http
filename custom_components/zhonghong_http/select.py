@@ -16,7 +16,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class Mode(UnitEntity, SelectEntity):
     suffix = "_mode"
     _attr_translation_key = "mode"
-    _attr_icon = "mdi:hvac"
+    _attr_icon = "mdi:air-conditioner"
     _attr_options: ClassVar = ["off", "cool", "heat", "dry", "fan_only"]
 
     @property

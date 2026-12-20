@@ -15,6 +15,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class TargetTemperature(UnitEntity, NumberEntity):
     suffix = "_target_temperature"
     _attr_translation_key = "target_temperature"
+    _attr_icon = "mdi:thermometer"
     _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_native_min_value = 18

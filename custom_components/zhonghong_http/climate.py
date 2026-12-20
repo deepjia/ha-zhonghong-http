@@ -34,6 +34,11 @@ class IndoorUnit(UnitEntity, ClimateEntity):
     )
 
     @property
+    def icon(self) -> str:
+        """Show the off icon only when the gateway reports a powered-off unit."""
+        return "mdi:hvac-off" if self.unit and not self.unit.on else "mdi:hvac"
+
+    @property
     def native_current_temperature(self):
         return self.unit.room if self.unit else None
 
