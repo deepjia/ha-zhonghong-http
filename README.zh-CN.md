@@ -18,6 +18,7 @@
 先点左侧按钮打开 Marketplace，安装后重启 Home Assistant，再点右侧按钮添加集成。
 
 <p align="center">
+  <img src="docs/images/climate.jpg" width="338" alt="Home Assistant 原生温控面板，显示当前温度、设定温度、模式和风速" />
   <img src="docs/images/unit.jpg" width="336" alt="客厅空调已关闭，目标温度 22°C，当前室温 23°C，风速自动" /><br />
   <em>每台室内机的设备页都可以单独调节风速、模式和目标温度。</em>
 </p>

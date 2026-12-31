@@ -18,6 +18,7 @@ This Home Assistant integration supports **select ZhongHong VRF gateways with lo
 Use the left button to open Marketplace. Install the integration, restart Home Assistant, then use the right button to start setup.
 
 <p align="center">
+  <img src="docs/images/climate.jpg" width="338" alt="Native Home Assistant climate dialog with current and target temperatures, mode and fan speed" />
   <img src="docs/images/unit.jpg" width="336" alt="Living room unit off, set to 22°C with automatic fan speed and a room temperature of 23°C" /><br />
   <em>Each indoor unit has its own fan speed, mode and target temperature controls.</em>
 </p>
