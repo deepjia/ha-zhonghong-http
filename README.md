@@ -17,6 +17,11 @@ This Home Assistant integration supports **select ZhongHong VRF gateways with lo
 
 Use the left button to open Marketplace. Install the integration, restart Home Assistant, then use the right button to start setup.
 
+<p align="center">
+  <img src="docs/images/unit.jpg" width="336" alt="Living room unit off, set to 22°C with automatic fan speed and a room temperature of 23°C" /><br />
+  <em>Each indoor unit has its own fan speed, mode and target temperature controls.</em>
+</p>
+
 ## Compatibility
 
 | Item | Details |
@@ -83,6 +88,11 @@ The integration checks the result up to three times. If the write response times
 ## Polling and diagnostics
 
 Open **Settings → Devices & services → ZhongHong HTTP → Configure**. Saving changes reloads the integration.
+
+<p align="center">
+  <img src="docs/images/options.jpg" width="464" alt="Gateway settings for request spacing, polling, discovery and heating or cooling conflicts" /><br />
+  <em>The bottom switch controls whether to switch conflicting units on the same outdoor system or reject the request.</em>
+</p>
 
 | Setting | Default | Range |
 | --- | ---: | ---: |
